@@ -626,3 +626,138 @@ module flush_knuckle_hinge(
                 hinge_pin_cap(knuckle_od, pin_r * 2, cap_thickness,
                               cap_plug_depth > 0 ? cap_plug_depth : seg / 2, fn);
 }
+
+// ---------------------------------------------------------------------------
+// 9. spine_comb_hinge, three-piece fine-pitch comb hinge with a separate
+//    spine bar. Two axes rather than one: each leaf carries a comb on its own
+//    axis and a flat spine bar pins to both, so the two leaves are IDENTICAL
+//    (mirror images) instead of having to interleave with each other, and the
+//    pair folds a full 180 degrees flat.
+//
+//    Every piece is flat and full-thickness, and every barrel sits on the Z=0
+//    plane, so all three print lying down with no support and no overhang.
+//    The spine is a plain bar: full width in its own slots, where its rounded
+//    ends ARE the two barrels, and necked to a continuous strip through the
+//    slots the leaves occupy, so it threads between their barrels.
+//
+//    After the Infinite Notebook by Gazzaladra (thangs.com), generalised.
+//    Drawn open flat; closed, the two leaves fold up either side of the spine.
+// ---------------------------------------------------------------------------
+module spine_comb_hinge(
+    leaf_length       = 60,   // length along Y (hinge axis)
+    leaf_width        = 15,   // depth along X, per leaf, from its own axis outward
+    knuckle_od        = 4,    // barrel OD; also the leaf and spine thickness (flush)
+    knuckle_pitch     = 6.4,  // approx knuckle spacing along the hinge
+    axis_separation   = 8,    // distance between the two hinge axes; the spine spans it
+    pin_d             = 0,    // pin diameter; 0 = auto (knuckle_od / 5, min 0.8)
+    pin_clearance     = 0.15, // radial clearance between pin and knuckle bore
+    knuckle_gap       = 0.4,  // axial clearance between adjacent knuckles
+    scallop_clearance = 0.3,  // radial clearance, leaf scallop to spine barrel
+    strip_clearance   = 0.5,  // clearance, spine strip to a leaf's barrel
+    print_pins        = false,// emit the two loose pins beside the hinge
+    parts             = "both", // "both" | "leaf1" | "leaf2" | "spine" | "pins":
+                                // emit one component only, so a caller can fuse
+                                // each leaf onto a different part and print the
+                                // spine and pins separately
+    fn                = 32
+) {
+    knuckle_r = knuckle_od / 2;
+    axis_z    = knuckle_r;                    // barrels rest on the Z=0 plane
+    ax1       = -axis_separation / 2;         // leaf1 axis
+    ax2       =  axis_separation / 2;         // leaf2 axis
+
+    // Odd count, so both ends of the comb belong to the leaves and the spine
+    // is captive between them.
+    raw = max(3, round(leaf_length / knuckle_pitch));
+    n   = raw % 2 == 0 ? raw + 1 : raw;
+    seg = leaf_length / n;
+
+    pin_r   = (pin_d > 0 ? pin_d : max(0.8, knuckle_od / 5)) / 2;
+    bore_r  = pin_r + pin_clearance;
+    scal_r  = knuckle_r + scallop_clearance;
+    strip_w = axis_separation - knuckle_od - 2 * strip_clearance;
+
+    assert(strip_w > 0.8,
+           "spine_comb_hinge: axis_separation too small for a spine strip; raise it or lower knuckle_od.");
+    assert(leaf_width > knuckle_r,
+           "spine_comb_hinge: leaf_width must exceed the barrel radius.");
+
+    // One knuckle segment on an axis, at slot i.
+    module barrel(ax, i) {
+        translate([ax, -leaf_length/2 + i*seg + knuckle_gap/2, axis_z])
+            rotate([-90, 0, 0])
+                cylinder(h = seg - knuckle_gap, r = knuckle_r, $fn = fn);
+    }
+
+    // Refills the cove across this leaf's own slots, fusing its barrels to the
+    // plate. Without it the barrels sit loose in the cove - it shares their
+    // axis and is larger than they are, so it clears the plate away from
+    // exactly the material they would otherwise weld to.
+    module fill(ax, dir, i) {
+        translate([dir > 0 ? ax : ax - (scal_r + 0.5),
+                   -leaf_length/2 + i*seg + knuckle_gap/2, 0])
+            cube([scal_r + 0.5, seg - knuckle_gap, knuckle_od]);
+    }
+
+    // Bore down an axis, full length.
+    module bore(ax) {
+        translate([ax, -leaf_length/2 - 1, axis_z])
+            rotate([-90, 0, 0])
+                cylinder(h = leaf_length + 2, r = bore_r, $fn = fn);
+    }
+
+    // A leaf: full-thickness plate running out from its own axis, scalloped
+    // along the inner edge to clear the spine's barrels, plus its own
+    // barrels in the even slots.
+    module leaf(ax, dir) {
+        difference() {
+            union() {
+                // Cove the plate's inner edge first, then put this leaf's own
+                // barrels back. The cove runs the full length, so cutting it
+                // after the barrels would simply delete them - it is larger
+                // than they are, sharing their axis.
+                difference() {
+                    translate([dir > 0 ? ax : ax - leaf_width, -leaf_length/2, 0])
+                        cube([leaf_width, leaf_length, knuckle_od]);
+                    translate([ax, -leaf_length/2 - 1, axis_z])
+                        rotate([-90, 0, 0])
+                            cylinder(h = leaf_length + 2, r = scal_r, $fn = fn);
+                }
+                for (i = [0 : n-1]) if (i % 2 == 0) {
+                    barrel(ax, i);
+                    fill(ax, dir, i);
+                }
+            }
+            bore(ax);
+        }
+    }
+
+    // The spine: continuous strip between the axes, widening to the full span
+    // in the odd slots where its own barrels live.
+    module spine() {
+        difference() {
+            union() {
+                translate([-strip_w/2, -leaf_length/2, 0])
+                    cube([strip_w, leaf_length, knuckle_od]);
+                for (i = [0 : n-1]) if (i % 2 == 1)
+                    hull() { barrel(ax1, i); barrel(ax2, i); }
+            }
+            bore(ax1);
+            bore(ax2);
+        }
+    }
+
+    module pins() {
+        for (ax = [ax1, ax2])
+            translate([ax, -leaf_length/2, axis_z])
+                rotate([-90, 0, 0])
+                    cylinder(h = leaf_length, r = pin_r, $fn = fn);
+    }
+
+    if (parts == "both" || parts == "leaf1") leaf(ax1, -1);
+    if (parts == "both" || parts == "leaf2") leaf(ax2,  1);
+    if (parts == "both" || parts == "spine") spine();
+    if (parts == "pins") pins();
+    if (parts == "both" && print_pins)
+        translate([0, 0, -knuckle_od]) pins();
+}

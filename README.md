@@ -283,6 +283,59 @@ Print notes (0.4mm nozzle, 0.16mm layers, 3 walls, 3% infill reference profile):
 | `parts` | "both" | `"both"` / `"leaf1"` / `"leaf2"` / `"pin"` / `"caps"`: emit one component only; a lone leaf is always bored for a loose pin, printed separately via `"pin"`, and `"caps"` emits a pair of gluable end caps that retain a cut-to-length metal rod pin |
 | `fn` | 48 | `$fn`-style circle resolution for knuckles, scallop, and pin |
 
+
+---
+
+## spine_comb_hinge — three-piece comb hinge with a separate spine
+
+Two axes instead of one. Each leaf carries a fine-pitch comb on its own axis, and a flat
+spine bar pins to both. That is what makes the two leaves **identical**: a single-axis hinge
+must interleave its two combs, so they can never be the same part, while splitting the axis in
+two puts all of the asymmetry into the spine. The pair folds a full 180° flat, the two leaves
+ending up back to back with the spine wrapping the fold.
+
+Every piece is flat and `knuckle_od` thick, and every barrel sits on the Z=0 plane, so all
+three print lying down with no support and no overhang anywhere. The spine is a plain bar:
+full width in its own slots, where its rounded ends *are* the two barrels, and necked to a
+continuous strip through the slots the leaves occupy, so it threads between their barrels.
+
+Each leaf is built like `flush_knuckle_hinge` — a cove cut along its inner edge clears the
+spine's barrels, refilled across its own slots to fuse its barrels to the plate.
+
+After the [Infinite Notebook](https://thangs.com/designer/Gazzaladra/3d-model/Infinite%20Notebook-1553629)
+by Gazzaladra, generalised. Pin it with thin steel rod: a hinge pin is supported along its
+whole length by the knuckles, so it works in shear across the gaps rather than in bending, and
+0.8mm rod (MIG welding wire is a cheap spool of it) carries about the same shear as 1.75mm PLA
+filament while being some 2.5x stiffer and not creeping.
+
+![spine_comb_hinge render](renders/spine_comb_hinge.png)
+![spine_comb_hinge schematic](schematics/spine_comb_hinge_schematic.png)
+
+**[▶ Open in SCAD Studio](https://lizard-spock.co.uk/openscad-gui/?github=morganp/OpenSCAD_hinge/examples/spine_comb_hinge_demo.scad)** — view this demo in the browser, no install.
+
+| Parameter | Default | Meaning |
+|-----------|---------|---------|
+| `leaf_length` | 60 | Hinge length along the axis (Y) |
+| `leaf_width` | 15 | Depth of each leaf (X), from its own axis outward |
+| `knuckle_od` | 4 | Barrel outer diameter; also the leaf and spine thickness (flush) |
+| `knuckle_pitch` | 6.4 | Approximate knuckle spacing along the hinge |
+| `axis_separation` | 8 | Distance between the two axes; the spine spans it |
+| `pin_d` | 0 | Pin diameter; 0 = auto (`knuckle_od / 5`, min 0.8) |
+| `pin_clearance` | 0.15 | Radial clearance between pin and knuckle bore |
+| `knuckle_gap` | 0.4 | Axial clearance between adjacent knuckles |
+| `scallop_clearance` | 0.3 | Radial clearance, leaf cove to spine barrel |
+| `strip_clearance` | 0.5 | Clearance, spine strip to a leaf's barrel |
+| `print_pins` | false | Emit the two loose pins beside the hinge |
+| `parts` | "both" | `"both"` \| `"leaf1"` \| `"leaf2"` \| `"spine"` \| `"pins"` |
+| `fn` | 32 | Circle resolution |
+
+`axis_separation` must leave room for the spine strip between the two barrels: the strip comes
+out `axis_separation - knuckle_od - 2 * strip_clearance` wide, and the module asserts if that
+falls below 0.8mm.
+
+The knuckle count is derived from `leaf_length / knuckle_pitch` and forced odd, so both ends of
+the comb belong to the leaves and the spine is captive between them.
+
 ---
 
 ## Regenerating previews
